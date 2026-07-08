@@ -26,6 +26,10 @@ conn.execute(
 conn.commit()
 conn.close()
 
+@app.get("/")
+def home():
+    return {"app": "task manager"}
+
 @app.post("/projects")
 def create_project(project:Project):
     conn=get_db()
