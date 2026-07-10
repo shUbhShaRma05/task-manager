@@ -1,6 +1,7 @@
 from fastapi import FastAPI , HTTPException
 from pydantic import BaseModel
 import sqlite3
+import bcrypt
 
 app=FastAPI()
 
@@ -10,6 +11,10 @@ class Project(BaseModel):
 class TASK(BaseModel):
     title: str
     status: bool= False
+
+class User(BaseModel):
+    username: str
+    password: str
 
 def get_db():
     conn=sqlite3.connect("taskmanager.db")
@@ -22,6 +27,9 @@ conn.execute(
 )
 conn.execute(
     "CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY, title TEXT NOT NULL, status BOOLEAN NOT NULL DEFAULT 0, project_id INTEGER, CONSTRAINT fk_project FOREIGN KEY (project_id) REFERENCES projects(id))"
+)
+conn.execute(
+    "CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL)"
 )
 conn.commit()
 conn.close()
@@ -85,3 +93,19 @@ def summary():
     ).fetchall()
     conn.close()
     return[dict(row) for row in rows]
+
+@app.post("/register")
+def register(user:User):
+    password_hash = bcrypt.hashpw(user.password.encode(),bcrypt.gensalt())
+    conn = get_db()
+    try:
+        conn.execute(
+            "INSERT INTO users(username,password_hash)VALUES(?,?)",
+            (user.username, password_hash),
+        )
+        conn.commit()
+    except sqlite3.IntegrityError:
+        conn.close()
+        raise HTTPException(status_code = 400, detail = "Username already taken")
+    conn.close()
+    return {"registered": user.username}   
